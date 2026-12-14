@@ -1,6 +1,4 @@
-import { supabase } from "@/lib/supabase";
-
-const TABLE_NAME = "tr_security_record";
+import { apiFetch } from "@/lib/api-client";
 
 const MONTH_LABELS = {
   1: "JAN",
@@ -40,7 +38,10 @@ function toDatabasePayload(payload) {
   return {
     kapal_id: payload.kapal_id || null,
     tahun: Number(payload.tahun),
-    bulan: typeof payload.bulan === "number" ? payload.bulan : MONTH_NUMBERS[payload.bulan],
+    bulan:
+      typeof payload.bulan === "number"
+        ? payload.bulan
+        : MONTH_NUMBERS[payload.bulan],
     no_urut: Number(payload.noUrut),
     tanggal: payload.tanggal || null,
     deskripsi: payload.deskripsi?.trim() || null,
@@ -68,74 +69,30 @@ function fromDatabaseRow(row) {
   };
 }
 
-const securitySelect = `
-  *,
-  ms_kapal:kapal_id (
-    id,
-    kode_kapal,
-    nama_kapal
-  )
-`;
-
 export async function getSecurityRecords() {
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select(securitySelect)
-    .order("tahun", { ascending: false })
-    .order("bulan", { ascending: false })
-    .order("no_urut", { ascending: true });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  const { data } = await apiFetch("/api/security");
   return data.map(fromDatabaseRow);
 }
 
 export async function createSecurityRecord(payload) {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError) {
-    throw new Error(userError.message);
-  }
-
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .insert([{ ...toDatabasePayload(payload), created_by: user?.id || null }])
-    .select(securitySelect)
-    .single();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  const { data } = await apiFetch("/api/security", {
+    method: "POST",
+    body: toDatabasePayload(payload),
+  });
   return fromDatabaseRow(data);
 }
 
 export async function updateSecurityRecord(id, payload) {
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .update(toDatabasePayload(payload))
-    .eq("id", id)
-    .select(securitySelect)
-    .single();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  const { data } = await apiFetch(`/api/security/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: toDatabasePayload(payload),
+  });
   return fromDatabaseRow(data);
 }
 
 export async function deleteSecurityRecord(id) {
-  const { error } = await supabase.from(TABLE_NAME).delete().eq("id", id);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  await apiFetch(`/api/security/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
   return true;
 }

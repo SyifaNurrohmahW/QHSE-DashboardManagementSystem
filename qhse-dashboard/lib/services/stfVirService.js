@@ -1,6 +1,4 @@
-import { supabase } from "@/lib/supabase";
-
-const TABLE_NAME = "tr_stf_vir";
+import { apiFetch } from "@/lib/api-client";
 
 const MONTH_LABELS = {
   1: "Januari",
@@ -37,7 +35,6 @@ const REPORT_TYPE_VALUES = {
   "STF/VIR": "stf_vir",
   "STF VIR": "stf_vir",
   stf_vir: "stf_vir",
-
   "Management Visit": "management_visit",
   management_visit: "management_visit",
 };
@@ -49,41 +46,26 @@ const REPORT_TYPE_LABELS = {
 
 function normalizeMonth(value) {
   if (!value) return null;
-
   if (typeof value === "number") return value;
-
   const parsedNumber = Number(value);
-
   if (!Number.isNaN(parsedNumber) && parsedNumber >= 1 && parsedNumber <= 12) {
     return parsedNumber;
   }
-
   return MONTH_NUMBERS[value] || null;
 }
 
 function normalizeReportType(value) {
   if (!value) return null;
-
-  const trimmedValue = String(value).trim();
-
-  return REPORT_TYPE_VALUES[trimmedValue] || null;
+  return REPORT_TYPE_VALUES[String(value).trim()] || null;
 }
 
 function toDatabasePayload(payload) {
   const bulan = normalizeMonth(payload.bulan);
   const tipeReport = normalizeReportType(payload.tipeReport || payload.tipe_report);
 
-  if (!payload.kapal_id) {
-    throw new Error("Kapal wajib dipilih.");
-  }
-
-  if (!bulan) {
-    throw new Error("Bulan tidak valid.");
-  }
-
-  if (!tipeReport) {
-    throw new Error("Tipe report tidak valid.");
-  }
+  if (!payload.kapal_id) throw new Error("Kapal wajib dipilih.");
+  if (!bulan) throw new Error("Bulan tidak valid.");
+  if (!tipeReport) throw new Error("Tipe report tidak valid.");
 
   return {
     kapal_id: payload.kapal_id,
@@ -123,84 +105,29 @@ function fromDatabaseRow(row) {
 }
 
 export async function getStfVirList() {
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select(`
-      *,
-      ms_kapal:kapal_id (
-        id,
-        kode_kapal,
-        nama_kapal
-      )
-    `)
-    .order("tahun", { ascending: false })
-    .order("bulan", { ascending: false })
-    .order("created_at", { ascending: false });
-
-  if (error) throw new Error(error.message);
-
+  const { data } = await apiFetch("/api/stf-vir");
   return data.map(fromDatabaseRow);
 }
 
 export async function createStfVir(payload) {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError) throw new Error(userError.message);
-
-  const cleanPayload = {
-    ...toDatabasePayload(payload),
-    created_by: user?.id || null,
-  };
-
-  console.log("STF VIR payload to DB:", cleanPayload);
-
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .insert([cleanPayload])
-    .select(`
-      *,
-      ms_kapal:kapal_id (
-        id,
-        kode_kapal,
-        nama_kapal
-      )
-    `)
-    .single();
-
-  if (error) throw new Error(error.message);
-
+  const { data } = await apiFetch("/api/stf-vir", {
+    method: "POST",
+    body: toDatabasePayload(payload),
+  });
   return fromDatabaseRow(data);
 }
 
 export async function updateStfVir(id, payload) {
-  const cleanPayload = toDatabasePayload(payload);
-
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .update(cleanPayload)
-    .eq("id", id)
-    .select(`
-      *,
-      ms_kapal:kapal_id (
-        id,
-        kode_kapal,
-        nama_kapal
-      )
-    `)
-    .single();
-
-  if (error) throw new Error(error.message);
-
+  const { data } = await apiFetch(`/api/stf-vir/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: toDatabasePayload(payload),
+  });
   return fromDatabaseRow(data);
 }
 
 export async function deleteStfVir(id) {
-  const { error } = await supabase.from(TABLE_NAME).delete().eq("id", id);
-
-  if (error) throw new Error(error.message);
-
+  await apiFetch(`/api/stf-vir/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
   return true;
 }

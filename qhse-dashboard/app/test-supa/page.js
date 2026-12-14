@@ -1,24 +1,27 @@
 "use client";
 
-import { useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { useEffect, useState } from "react";
 
-export default function TestSupabasePage() {
+export default function TestTiDBPage() {
+  const [status, setStatus] = useState("Checking TiDB API connection...");
+
   useEffect(() => {
-    console.log("Testing Supabase...");
-
     const testConnection = async () => {
-      const { data, error } = await supabase
-        .from("ms_kapal")
-        .select("*")
-        .limit(1);
-
-      console.log("DATA:", data);
-      console.log("ERROR:", error);
+      try {
+        const res = await fetch("/api/kapal", { credentials: "include" });
+        const payload = await res.json();
+        setStatus(
+          res.ok
+            ? `Connected to TiDB! Kapal count: ${payload?.data?.length ?? 0}`
+            : `Auth/API response (${res.status}): ${payload?.error || "Check login"}`
+        );
+      } catch (err) {
+        setStatus(`Connection failed: ${err.message}`);
+      }
     };
 
     testConnection();
   }, []);
 
-  return <div>Test Supabase</div>;
+  return <div className="p-6 text-sm">{status}</div>;
 }

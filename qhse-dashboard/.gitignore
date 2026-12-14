@@ -32,6 +32,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# database migration dump with seed credentials
+db/tidb_migration.sql
 
 # vercel
 .vercel
