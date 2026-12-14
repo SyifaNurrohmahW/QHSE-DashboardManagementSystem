@@ -1,6 +1,4 @@
-import { supabase } from "@/lib/supabase";
-
-const TABLE_NAME = "tr_lsa_ffa";
+import { apiFetch } from "@/lib/api-client";
 
 const EQUIPMENT_STATUS_VALUES = {
   Sudah: "sudah",
@@ -28,9 +26,9 @@ const EQUIPMENT_STATUS_LABELS = {
 };
 
 const JENIS_EQUIPMENT_VALUES = {
-  PMK: "PMK_II",
-  "PMK II": "PMK_II",
-  PMK_II: "PMK_II",
+  PMK: "PMK",
+  "PMK II": "PMK",
+  PMK_II: "PMK",
 
   "EPIRB REG TEST BASARNAS": "EPIRB_REG_TEST_BASARNAS",
   EPIRB_REG_TEST_BASARNAS: "EPIRB_REG_TEST_BASARNAS",
@@ -43,6 +41,7 @@ const JENIS_EQUIPMENT_VALUES = {
 
   SCBA: "SCBA",
   EEBD: "EEBD",
+  ILR: "ILR",
 
   "Gas Detector": "Gas_Detector",
   Gas_Detector: "Gas_Detector",
@@ -55,7 +54,9 @@ const JENIS_EQUIPMENT_VALUES = {
 };
 
 const JENIS_EQUIPMENT_LABELS = {
+  PMK: "PMK",
   PMK_II: "PMK",
+  ILR: "ILR",
   EPIRB_REG_TEST_BASARNAS: "EPIRB REG TEST BASARNAS",
   SERT_HRU_LIFERAFT: "SERT HRU LIFERAFT",
   Co2_System: "Co2 System",
@@ -68,17 +69,13 @@ const JENIS_EQUIPMENT_LABELS = {
 
 function normalizeEquipmentStatus(value) {
   if (!value) return null;
-
   const normalizedValue = String(value).trim();
-
   return EQUIPMENT_STATUS_VALUES[normalizedValue] || null;
 }
 
 function normalizeJenisEquipment(value) {
   if (!value) return null;
-
   const normalizedValue = String(value).trim();
-
   return JENIS_EQUIPMENT_VALUES[normalizedValue] || null;
 }
 
@@ -120,7 +117,11 @@ function toDatabasePayload(payload) {
     payload.lastInspectionDate || payload.last_inspection_date || null;
   const nextInspectionDate =
     payload.nextInspectionDate || payload.next_inspection_date || null;
-  const alertMonths = calculateInspectionMonths(lastInspectionDate, nextInspectionDate, { throwOnInvalid: true });
+  const alertMonths = calculateInspectionMonths(
+    lastInspectionDate,
+    nextInspectionDate,
+    { throwOnInvalid: true }
+  );
 
   if (!payload.kapal_id) {
     throw new Error("Kapal wajib dipilih.");
@@ -134,9 +135,7 @@ function toDatabasePayload(payload) {
     kapal_id: payload.kapal_id,
     jenis_equipment: jenisEquipment,
     qty:
-      payload.qty === "" ||
-      payload.qty === null ||
-      payload.qty === undefined
+      payload.qty === "" || payload.qty === null || payload.qty === undefined
         ? null
         : String(payload.qty).trim(),
     last_inspection_date: lastInspectionDate,
@@ -152,159 +151,67 @@ function toDatabasePayload(payload) {
 function fromDatabaseRow(row) {
   return {
     id: row.id,
-
     kapal_id: row.kapal_id,
     kapal: row.ms_kapal?.nama_kapal || "-",
     kodeKapal: row.ms_kapal?.kode_kapal || "",
-
     jenisEquipment:
       JENIS_EQUIPMENT_LABELS[row.jenis_equipment] || row.jenis_equipment || "",
     jenisEquipmentValue: row.jenis_equipment || "",
-
     qty: row.qty || "",
     lastInspectionDate: row.last_inspection_date || "",
     nextInspectionDate: row.next_inspection_date || "",
     bulanExpired: row.bulan_expired || "",
-    alertDays: calculateInspectionMonths(row.last_inspection_date, row.next_inspection_date) ?? "",
-
+    alertDays:
+      calculateInspectionMonths(row.last_inspection_date, row.next_inspection_date) ??
+      "",
     status: row.status || "",
     statusLabel: EQUIPMENT_STATUS_LABELS[row.status] || row.status || "",
-
     keterangan: row.keterangan || "",
   };
 }
 
 export async function getLsaFfaList() {
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select(`
-      *,
-      ms_kapal:kapal_id (
-        id,
-        kode_kapal,
-        nama_kapal
-      )
-    `)
-    .order("next_inspection_date", { ascending: true });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  const { data } = await apiFetch("/api/lsa-ffa");
   return data.map(fromDatabaseRow);
 }
 
 export async function getLsaFfaById(id) {
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select(`
-      *,
-      ms_kapal:kapal_id (
-        id,
-        kode_kapal,
-        nama_kapal
-      )
-    `)
-    .eq("id", id)
-    .single();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  const { data } = await apiFetch(`/api/lsa-ffa/${encodeURIComponent(id)}`);
   return fromDatabaseRow(data);
 }
 
 export async function createLsaFfa(payload) {
-  const cleanPayload = toDatabasePayload(payload);
-
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .insert([cleanPayload])
-    .select(`
-      *,
-      ms_kapal:kapal_id (
-        id,
-        kode_kapal,
-        nama_kapal
-      )
-    `)
-    .single();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  const { data } = await apiFetch("/api/lsa-ffa", {
+    method: "POST",
+    body: toDatabasePayload(payload),
+  });
   return fromDatabaseRow(data);
 }
 
 export async function updateLsaFfa(id, payload) {
-  const cleanPayload = toDatabasePayload(payload);
-
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .update(cleanPayload)
-    .eq("id", id)
-    .select(`
-      *,
-      ms_kapal:kapal_id (
-        id,
-        kode_kapal,
-        nama_kapal
-      )
-    `)
-    .single();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  const { data } = await apiFetch(`/api/lsa-ffa/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: toDatabasePayload(payload),
+  });
   return fromDatabaseRow(data);
 }
 
 export async function deleteLsaFfa(id) {
-  const { error } = await supabase
-    .from(TABLE_NAME)
-    .delete()
-    .eq("id", id);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  await apiFetch(`/api/lsa-ffa/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
   return true;
 }
 
 export async function searchLsaFfa(keyword) {
   const searchText = keyword?.trim();
-
   if (!searchText) {
     return getLsaFfaList();
   }
 
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select(`
-      *,
-      ms_kapal:kapal_id (
-        id,
-        kode_kapal,
-        nama_kapal
-      )
-    `)
-    .or(
-      [
-        `qty.ilike.%${searchText}%`,
-        `bulan_expired.ilike.%${searchText}%`,
-        `keterangan.ilike.%${searchText}%`,
-      ].join(",")
-    )
-    .order("next_inspection_date", { ascending: true });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
+  const { data } = await apiFetch(
+    `/api/lsa-ffa?search=${encodeURIComponent(searchText)}`
+  );
   return data.map(fromDatabaseRow);
 }
 
@@ -318,7 +225,7 @@ export const LSA_FFA_STATUS_OPTIONS = [
 ];
 
 export const LSA_FFA_EQUIPMENT_OPTIONS = [
-  { label: "PMK", value: "PMK_II" },
+  { label: "PMK", value: "PMK" },
   { label: "EPIRB REG TEST BASARNAS", value: "EPIRB_REG_TEST_BASARNAS" },
   { label: "SERT HRU LIFERAFT", value: "SERT_HRU_LIFERAFT" },
   { label: "Co2 System", value: "Co2_System" },
