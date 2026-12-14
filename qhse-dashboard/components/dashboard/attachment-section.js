@@ -122,6 +122,7 @@ export default function AttachmentSection({
 }) {
   const [attachments, setAttachments] = useState([]);
   const [activeContext, setActiveContext] = useState(contexts[0] || null);
+  const [recordOptions, setRecordOptions] = useState([]);
   const [recordId, setRecordId] = useState("");
   const [search, setSearch] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
@@ -172,12 +173,21 @@ export default function AttachmentSection({
     getAttachmentRecordOptions(moduleName)
       .then((result) => {
         if (!isMounted) return;
-        setRecordId(result[0]?.value ? String(result[0].value) : "");
+        const options = Array.isArray(result) ? result : [];
+        setRecordOptions(options);
+        setRecordId(
+          options[0]?.value
+            ? String(options[0].value)
+            : typeof crypto !== "undefined" && crypto.randomUUID
+              ? crypto.randomUUID()
+              : ""
+        );
       })
       .catch((error) => {
         if (!isMounted) return;
+        setRecordOptions([]);
         setErrorMessage(error.message || "Gagal mengambil record modul.");
-      })
+      });
 
     return () => {
       isMounted = false;
@@ -252,13 +262,22 @@ export default function AttachmentSection({
   }
 
   async function handleSave() {
+    const resolvedRecordId =
+      String(recordId || "").trim() ||
+      (recordOptions.length === 0 && typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : "");
+
     const nextErrors = {};
     if (!selectedFile) nextErrors.file = true;
     if (!String(fileName || "").trim()) nextErrors.fileName = true;
-    if (!String(recordId || "").trim()) nextErrors.recordId = true;
+    if (!resolvedRecordId) nextErrors.recordId = true;
 
     if (Object.keys(nextErrors).length || !activeContext) {
       setErrors(nextErrors);
+      if (nextErrors.recordId) {
+        setErrorMessage("Record modul wajib dipilih terlebih dahulu.");
+      }
       return;
     }
 
@@ -276,7 +295,7 @@ export default function AttachmentSection({
 
       const created = await uploadAttachment({
         moduleName: getContextValue(activeContext),
-        recordId: recordId.trim(),
+        recordId: resolvedRecordId,
         file: uploadFile,
       });
 
@@ -486,6 +505,35 @@ export default function AttachmentSection({
 
                 <div className="grid gap-3 md:grid-cols-2">
                   <ReadonlyField label="Module Name" value={getContextLabel(activeContext)} icon={FolderKanban} />
+                  {recordOptions.length > 0 ? (
+                    <div className="rounded-[16px] border border-[#e8edf1] bg-[#f8fbf9] px-4 py-3">
+                      <label className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8b96a1]">
+                        <FolderKanban size={13} />
+                        <span>Target Record</span>
+                      </label>
+                      <select
+                        value={recordId}
+                        onChange={(event) => {
+                          setRecordId(event.target.value);
+                          setErrors((current) => ({ ...current, recordId: false }));
+                        }}
+                        className="mt-2 w-full rounded-[10px] border border-[#dfe5ea] bg-white px-2.5 py-1.5 text-[13px] font-medium text-[#243041] outline-none focus:border-[#15803d]"
+                      >
+                        {recordOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                            {opt.description ? ` — ${opt.description}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <ReadonlyField
+                      label="Target Record"
+                      value="General Module (belum ada record)"
+                      icon={FolderKanban}
+                    />
+                  )}
                   <ReadonlyField label="Uploaded By" value={currentUploaderName} icon={UserRound} />
                   <ReadonlyField label="Uploaded At" value={formatDateTime(new Date().toISOString())} icon={CalendarDays} />
                 </div>
