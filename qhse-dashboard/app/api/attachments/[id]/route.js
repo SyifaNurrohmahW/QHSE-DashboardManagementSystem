@@ -29,7 +29,7 @@ export const DELETE = handleApiRoute(async (_request, context) => {
   if (
     existing.file_url &&
     existing.file_url.includes("blob.vercel-storage.com") &&
-    process.env.BLOB_READ_WRITE_TOKEN
+    (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID)
   ) {
     await del(existing.file_url).catch(() => {});
   }

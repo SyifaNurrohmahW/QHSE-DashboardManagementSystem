@@ -137,10 +137,10 @@ export const GET = handleApiRoute(async (request) => {
 export const POST = handleApiRoute(async (request) => {
   const user = await requireAuth();
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID) {
     throw new ApiError(
       500,
-      "BLOB_READ_WRITE_TOKEN belum dikonfigurasi di environment variables."
+      "Vercel Blob belum dikonfigurasi (BLOB_STORE_ID atau BLOB_READ_WRITE_TOKEN tidak ditemukan)."
     );
   }
 
